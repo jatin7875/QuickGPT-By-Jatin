@@ -28,17 +28,17 @@ const Sidebar = ({isMenuOpen,setisMenuOpen}) => {
         text-sm rounded-md cursor-pointer"
       >
         <span className="mr-2 text-xl">+</span>
-        {/* ❌ FIX: test-xl → text-xl */}
+
         New Chat
       </button>
-      {/* ❌ FIX: Button was never closed before */}
+     
 
       {/* Search Conversations */}
       <div className="flex items-center gap-2 p-3 mt-4 border border-gray-400 dark:border-white/20 rounded-md">
         <img
           src={assets.search_icon}
           className="w-4 dark:invert"
-          // ❌ FIX: not-dark:invert is NOT a Tailwind variant
+          
           alt="search"
         />
         <input
@@ -47,7 +47,7 @@ const Sidebar = ({isMenuOpen,setisMenuOpen}) => {
           type="text"
           placeholder="Search conversations"
           className="text-xs placeholder:text-gray-400 outline-none bg-transparent"
-          // ❌ FIX: input background invisible in dark mode
+          
         />
       </div>
 
