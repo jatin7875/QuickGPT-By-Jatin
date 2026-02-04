@@ -14,7 +14,12 @@ await connectDB()
 
 
 //stripe webhooks
-app.post('/api/stripe',express.raw({type: 'application/json'}),stripeWebhooks)
+app.post(
+  "/api/stripe/webhook",
+  express.raw({ type: "application/json" }),
+  stripeWebhooks
+)
+
 
 // Middleware
 app.use(cors())

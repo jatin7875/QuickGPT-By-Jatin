@@ -1,15 +1,33 @@
-import React, { useState, useEffect } from 'react';
-import Loading from './Loading'; // adjust path if needed
-import { dummyPublishedImages } from '../assets/assets'; // import images from assets.js
+import React, { useState, useEffect } from "react";
+import Loading from "./Loading";
+import { useAppContext } from "../context/AppContext";
+import toast from "react-hot-toast";
 
 const Community = () => {
   const [images, setImages] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    // Load images from assets.js
-    setImages(dummyPublishedImages);
+  const { axios } = useAppContext();
+
+ const fetchImages = async () => {
+  try {
+    const { data } = await axios.get("/api/user/published-images");
+
+    if (data.success) {
+      setImages(data.images);
+    } else {
+      toast.error(data.message || "Failed to load images");
+    }
+  } catch (error) {
+    toast.error(error.response?.data?.message || error.message);
+  } finally {
     setLoading(false);
+  }
+};
+
+
+  useEffect(() => {
+    fetchImages();
   }, []);
 
   if (loading) return <Loading />;
@@ -24,7 +42,7 @@ const Community = () => {
         <div className="flex flex-wrap max-sm:justify-center gap-5">
           {images.map((item, index) => (
             <a
-              key={index}
+              key={item._id || index}
               href={item.imageUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -43,7 +61,7 @@ const Community = () => {
         </div>
       ) : (
         <p className="text-center text-gray-600 dark:text-purple-200 mt-10">
-          No images Available.
+          No images available.
         </p>
       )}
     </div>

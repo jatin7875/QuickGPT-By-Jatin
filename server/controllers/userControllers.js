@@ -1,6 +1,7 @@
 import User from "../models/User.js";
-import jwt from 'jsonwebtoken'
-import bcrypt from 'bcryptjs'
+import Chat from "../models/Chat.js"; // ✅ FIX 1
+import jwt from "jsonwebtoken";
+import bcrypt from "bcryptjs";
 
 // Generate JWT
 const generateToken = (id) => {

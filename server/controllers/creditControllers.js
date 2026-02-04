@@ -64,18 +64,18 @@ const session = await stripe.checkout.sessions.create({
     {
       price_data: {
         currency: "usd",
-        unit_amount:plan.price*100,
+        unit_amount: plan.price*100,
         product_data :{
             name:plan.name
         }
       },
-      quantity: 2,
+      quantity: 1,
     },
   ],
   mode: 'payment',
   success_url: `${origin}/loading`,
   cancel_url:`${origin}`,
-  metadata:{transactionId : transaction._id.toString(),appId:'quickGPT'},
+  metadata:{transactionId : transaction._id.toString(),appId:'quickgpt'},
   //expires in 30 min
   expires_at:Math.floor(Date.now() /1000) +30*60,
 });

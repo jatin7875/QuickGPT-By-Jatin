@@ -1,10 +1,10 @@
 import Stripe from "stripe";
-import Transaction from '../models/Transaction.js'
-import User from "../models/User.js"
+import Transaction from "../models/Transaction.js";
+import User from "../models/User.js";
 
-export const stripeWebhooks = async (request, response)=>{
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY)
-  const sig = request.headers["stripe-signature"]
+export const stripeWebhooks = async (request, response) => {
+  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+  const sig = request.headers["stripe-signature"];
 
   let event;
 
@@ -13,47 +13,54 @@ export const stripeWebhooks = async (request, response)=>{
       request.body,
       sig,
       process.env.STRIPE_WEBHOOK_SECRET
-    )
+    );
   } catch (error) {
-    return response.status(400).send(`Webhook Error: ${error.message}`)
+    console.error("Webhook signature failed:", error.message);
+    return response.status(400).send(`Webhook Error: ${error.message}`);
   }
 
-try {
-  switch (event.type) {
-    case "payment_intent.succeeded": {
-      const paymentIntent = event.data.object;
-      const sessionList = await stripe.checkout.sessions.list({
-        payment_intent: paymentIntent.id,
-      })
+  try {
+    switch (event.type) {
+      case "checkout.session.completed": {
+        const session = event.data.object;
 
-      const session = sessionList.data[0];
-      const { transactionId, appId } = session.metadata;
+        const { transactionId, appId } = session.metadata || {};
 
-      if(appId === 'quickgpt'){
-  const transaction = await Transaction.findOne({_id:
-    transactionId, isPaid: false})
+        if (appId !== "quickgpt") {
+          return response.json({ received: true, ignored: true });
+        }
 
-  // Update credits in user account
-  await User.updateOne({_id: transaction.userId}, {$inc:
-    {credits: transaction.credits }})
+        const transaction = await Transaction.findOne({
+          _id: transactionId,
+          isPaid: false,
+        });
 
-  // Update credit Payment status
-  transaction.isPaid = true;
-  await transaction.save();
-}else{
-  return response.json({received: true, message: "Ignored event:Invalid app"})
-}
-break;
-}
+        if (!transaction) {
+          console.log("Transaction not found or already paid");
+          return response.json({ received: true });
+        }
 
-default:
-  console.log("Unhandled event type:", event.type)
-  break;
-}
+        // ✅ Update user credits
+        await User.updateOne(
+          { _id: transaction.userId },
+          { $inc: { credits: transaction.credits } }
+        );
 
-response.json({received: true})
-} catch (error) {
-  console.error("Webhook processing error:", error)
-  response.status(500).send("Internal Server Error")
-}
-}
+        // ✅ Mark transaction paid
+        transaction.isPaid = true;
+        await transaction.save();
+
+        console.log("Payment processed successfully");
+        break;
+      }
+
+      default:
+        console.log("Unhandled event:", event.type);
+    }
+
+    response.json({ received: true });
+  } catch (error) {
+    console.error("Webhook processing error:", error);
+    response.status(500).send("Internal Server Error");
+  }
+};

@@ -21,6 +21,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.1.5",
     "openai": "^6.17.0",
+    "react-hot-toast": "^2.6.0",
     "stripe": "^20.3.0",
     "svix": "^1.84.1"
   },

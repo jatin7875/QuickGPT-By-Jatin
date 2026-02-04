@@ -11,16 +11,19 @@ import Login from "./pages/Login";
 import { assets } from "./assets/assets";
 import "./assets/prism.css";
 import { useAppContext } from "./context/AppContext";
+import {Toaster} from 'react-hot-toast'
+
 
 function App() {
-  const { user } = useAppContext();
+  const { user,loadingUser } = useAppContext();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { pathname } = useLocation();
 
-  if (pathname === "/loading") return <Loading />;
+  if (pathname === "/loading" || loadingUser ) return <Loading />;
 
   return (
     <>
+    <Toaster/>
       {!isMenuOpen && user && (
         <img
           src={assets.menu_icon}
