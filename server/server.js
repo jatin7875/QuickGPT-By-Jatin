@@ -15,10 +15,11 @@ await connectDB()
 
 //stripe webhooks
 app.post(
-  "/api/stripe/webhook",
+  "/api/stripe",
   express.raw({ type: "application/json" }),
   stripeWebhooks
 )
+
 
 
 // Middleware
