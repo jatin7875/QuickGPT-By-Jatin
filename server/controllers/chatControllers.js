@@ -1,6 +1,5 @@
 import Chat from "../models/Chat.js";
 
-
 // API Controller for getting all chats
 export const createChat = async (req, res) => {
   try {
