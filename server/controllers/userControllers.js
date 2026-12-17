@@ -33,7 +33,7 @@ res.json({ success: true, token })
 export const loginUser = async (req, res) => {
   const { email, password } = req.body;
   try {
-    const user = await User.findOne({ email })
+    const user = await User.findOne({ email }).select('+password')
     if (user) {
       const isMatch = await bcrypt.compare(password, user.password)
 
@@ -46,13 +46,21 @@ export const loginUser = async (req, res) => {
 } catch (error) {
   return res.json({ success: false, message: error.message })
 }
-}
+} 
 
 // API to get user data
 export const getUser = async (req, res) => {
   try {
     const user = req.user;
-    return res.json({ success: true, user })
+    return res.json({
+      success: true,
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        credits: user.credits,
+      },
+    })
   } catch (error) {
     return res.json({ success: false, message: error.message })
   }

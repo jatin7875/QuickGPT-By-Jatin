@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect } from "react";
 import Loading from "./Loading";
 import { useAppContext } from "../context/AppContext";
 import toast from "react-hot-toast";
@@ -9,7 +9,7 @@ const Community = () => {
 
   const { axios } = useAppContext();
 
- const fetchImages = async () => {
+ const fetchImages = useCallback(async () => {
   try {
     const { data } = await axios.get("/api/user/published-images");
 
@@ -23,12 +23,12 @@ const Community = () => {
   } finally {
     setLoading(false);
   }
-};
+}, [axios]);
 
 
   useEffect(() => {
     fetchImages();
-  }, []);
+  }, [fetchImages]);
 
   if (loading) return <Loading />;
 

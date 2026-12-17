@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react"; 
+import { createContext, useCallback, useContext, useEffect, useState } from "react"; 
 import { useNavigate } from "react-router-dom";
 import axios from 'axios'
 import { toast } from "react-hot-toast";
@@ -20,7 +20,7 @@ export const AppContextProvider = ({ children }) => {
   const [token,setToken] = useState(localStorage.getItem('token')|| null)
   const [loadingUser,setLoadingUser] = useState(true)
 
-  const fetchUser = async () => {
+  const fetchUser = useCallback(async () => {
     try {
   const { data } = await axios.get('/api/user/data',
   {headers: {Authorization: token}})
@@ -35,44 +35,50 @@ export const AppContextProvider = ({ children }) => {
   finally{
     setLoadingUser(false)
   }
-  };
+  }, [token]);
 
-  const createNewChat = async () => {
-  try {
-    if (!user) return toast('Login to create a new chat')
-
-    navigate('/')
-    await axios.get('/api/chat/create', {
-      headers: { Authorization: token }
-    })
-
-    await fetchUserChats()
-  } catch (error) {
-    toast.error(error.message)
-  }
-}
-
-
-  const fetchUserChats = async () => {
+  const fetchUserChats = useCallback(async () => {
     try {
-  const {data} = await axios.get('/api/chat/get', { headers: { Authorization: token}})
-  if(data.success){
-    setChats(data.chats)
-    // If the user has no chats, create one
-    if(data.chats.length === 0){
-      await createNewChat();
-      return fetchUsersChats()
-    }else{
-      setSelectedChat(data.chats[0])
-    }
-  }else{
-    toast.error(data.message)
-  }
-} catch (error) {
- toast.error(error.message)
-}
+      let { data } = await axios.get('/api/chat/get', {
+        headers: { Authorization: token },
+      });
 
-  };
+      if (!data.success) {
+        toast.error(data.message);
+        return;
+      }
+
+      if (data.chats.length === 0) {
+        await axios.get('/api/chat/create', {
+          headers: { Authorization: token },
+        });
+        ({ data } = await axios.get('/api/chat/get', {
+          headers: { Authorization: token },
+        }));
+      }
+
+      if (data.success) {
+        setChats(data.chats);
+        setSelectedChat(data.chats[0] || null);
+      }
+    } catch (error) {
+      toast.error(error.message);
+    }
+  }, [token]);
+
+  const createNewChat = useCallback(async () => {
+    try {
+      if (!user) return toast('Login to create a new chat');
+
+      navigate('/');
+      await axios.get('/api/chat/create', {
+        headers: { Authorization: token },
+      });
+      await fetchUserChats();
+    } catch (error) {
+      toast.error(error.message);
+    }
+  }, [fetchUserChats, navigate, token, user]);
 
   useEffect(() => {
     if (theme === "dark") {
@@ -90,7 +96,7 @@ export const AppContextProvider = ({ children }) => {
       setChats([]);
       setSelectedChat(null);
     }
-  }, [user]);
+  }, [fetchUserChats, user]);
 
   useEffect(() => {
     if(token){
@@ -99,7 +105,7 @@ export const AppContextProvider = ({ children }) => {
       setUser(null)
       setLoadingUser(false)
     }
-  }, [token]);
+  }, [fetchUser, token]);
 
   const value = {
     navigate,
@@ -127,4 +133,5 @@ export const AppContextProvider = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAppContext = () => useContext(AppContext);

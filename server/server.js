@@ -12,11 +12,18 @@ import { stripeWebhooks } from './controllers/webhooks.js'
 const app = express()
 await connectDB()
 
+// Disable Vercel's default body parser so express.raw can handle Stripe webhook payload raw buffer
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+};
+
 
 //stripe webhooks
 app.post(
   "/api/stripe",
-  express.raw({ type: "application/json" }),
+  express.raw({ type: "*/*" }),
   stripeWebhooks
 )
 

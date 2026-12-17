@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 
 
 const Sidebar = ({isMenuOpen,setisMenuOpen}) => {
-  const {chats,setSelectedChat,theme,setTheme,user,navigate,createNewChat,axios,setChats,fetchUsersChats,setToken,token} = useAppContext()
+  const {chats,setSelectedChat,theme,setTheme,user,navigate,createNewChat,axios,setChats,setToken,token} = useAppContext()
   const [search,setSearch] = useState('')
 
   const logout =()=>{

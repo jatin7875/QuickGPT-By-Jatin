@@ -1,132 +1,163 @@
-import axios from "axios" 
-import Chat from "../models/Chat.js" 
-import User from "../models/User.js"
-import imagekit from "../config/imageKit.js" 
-import openai from "../config/openai.js"
+import axios from "axios";
+import mongoose from "mongoose";
+import Chat from "../models/Chat.js";
+import imagekit from "../config/imageKit.js";
+import openai from "../config/openai.js";
+import {
+  ChatNotFoundError,
+  commitGeneratedMessage,
+  InsufficientCreditsError,
+} from "../services/creditService.js";
 
-// Text-based AI Chat Message Controller
-export const textMessageController = async (req, res) => {
-  try {
-    const userId = req.user._id
-    // Check credits
-    if (req.user.credits < 1) {
-      return res.json({
-        success: false,
-        message: "You don't have enough credits to use this feature"
-      })
-    }
-    const { chatId, prompt } = req.body
-
-    const chat = await Chat.findOne({ userId, _id: chatId })
-    chat.messages.push({
-      role: "user",
-      content: prompt,
-      timestamp: Date.now(),
-      isImage: false
-    })
-
-    const {choices} = await openai.chat.completions.create({
-    model: "gemini-3-flash-preview",
-    messages: [
-        {
-            role: "user",
-            content: prompt,
-        },
-    ],
-});
-
-const reply = {
-  ...choices[0].message,
-  timestamp: Date.now(),
-  isImage: false
-}
-
-res.json({ success: true, reply })
-
-chat.messages.push(reply)
-await chat.save()
-
-await User.updateOne(
-  { _id: userId },
-  { $inc: { credits: -1 } }
-)
-
-} catch (error) {
-  res.json({ success: false, message: error.message })
-}
-}
-
-
-// Image Generation Message Controller
-export const imageMessageController = async (req, res) => {
-  try {
-    const userId = req.user._id;
-
-    // Check credits
-    if (req.user.credits < 2) {
-      return res.json({
-        success: false,
-        message: "You don't have enough credits to use this feature"
-      })
-    }
-
-    const { prompt, chatId, isPublished } = req.body;
-
-    // Find chat
-    const chat = await Chat.findOne({ userId, _id: chatId })
-
-    // Push user message
-chat.messages.push({
+const createUserMessage = (prompt) => ({
   role: "user",
   content: prompt,
   timestamp: Date.now(),
-  isImage: false
+  isImage: false,
 });
 
-// Encode the prompt
-const encodedPrompt = encodeURIComponent(prompt);
+export const messageDependencies = {
+  generateTextReply: async (prompt) => {
+    const { choices } = await openai.chat.completions.create({
+      model: "gemini-3-flash-preview",
+      messages: [{ role: "user", content: prompt }],
+    });
 
-// Construct ImageKit AI generation URL
-const generatedImageUrl = `${process.env.IMAGEKIT_URL_ENDPOINT}/
-ik-genimg-prompt-${encodedPrompt}/quickgpt/${Date.now()}.png?tr=w-800,h-800`;
+    if (!choices?.[0]?.message?.content) {
+      throw new Error("The AI provider returned an empty response");
+    }
 
-const aiImageResponse = await axios.get(generatedImageUrl, {
-  responseType: "arraybuffer"
-});
+    return {
+      role: "assistant",
+      content: choices[0].message.content,
+      timestamp: Date.now(),
+      isImage: false,
+    };
+  },
 
-// Convert to Base64
-const base64Image = `data:image/png;base64,${Buffer.from(
-  aiImageResponse.data,
-  "binary"
-).toString("base64")}`;
+  generateImageReply: async (prompt, isPublished) => {
+    const endpoint = process.env.IMAGEKIT_URL_ENDPOINT?.replace(/\/$/, "");
+    if (!endpoint) {
+      throw new Error("IMAGEKIT_URL_ENDPOINT is not configured");
+    }
 
-// Upload to ImageKit Media Library
-const uploadResponse = await imagekit.upload({
-  file: base64Image,
-  fileName: `${Date.now()}.png`,
-  folder: "quickgpt"
-});
+    const encodedPrompt = encodeURIComponent(prompt);
+    const generatedImageUrl = `${endpoint}/ik-genimg-prompt-${encodedPrompt}/quickgpt/${Date.now()}.png?tr=w-800,h-800`;
+    const aiImageResponse = await axios.get(generatedImageUrl, {
+      responseType: "arraybuffer",
+      timeout: 60_000,
+      maxContentLength: 15 * 1024 * 1024,
+    });
 
-const reply = {
-  role: 'assistant',
-  content: uploadResponse.url,
-  timestamp: Date.now(),
-  isImage: true,
-  isPublished
-}
+    const base64Image = `data:image/png;base64,${Buffer.from(
+      aiImageResponse.data,
+      "binary"
+    ).toString("base64")}`;
 
-res.json({ success: true, reply })
+    const uploadResponse = await imagekit.upload({
+      file: base64Image,
+      fileName: `${Date.now()}.png`,
+      folder: "quickgpt",
+    });
 
-chat.messages.push(reply)
-await chat.save()
-await User.updateOne(
-  { _id: userId },
-  { $inc: { credits: -2 } }
-)
+    return {
+      role: "assistant",
+      content: uploadResponse.url,
+      timestamp: Date.now(),
+      isImage: true,
+      isPublished: Boolean(isPublished),
+    };
+  },
+};
 
-} catch (error) {
-  res.json({ success: false, message: error.message });
-}
+const validateRequest = async (req, res, cost) => {
+  const { chatId, prompt } = req.body;
 
+  if (!mongoose.isValidObjectId(chatId)) {
+    res.status(400).json({ success: false, message: "Invalid chat ID" });
+    return null;
+  }
 
-}
+  if (typeof prompt !== "string" || !prompt.trim()) {
+    res.status(400).json({ success: false, message: "Prompt is required" });
+    return null;
+  }
+
+  if (req.user.credits < cost) {
+    res.status(402).json({
+      success: false,
+      message: "You don't have enough credits to use this feature",
+    });
+    return null;
+  }
+
+  const ownsChat = await Chat.exists({ _id: chatId, userId: req.user._id });
+  if (!ownsChat) {
+    res.status(404).json({ success: false, message: "Chat not found" });
+    return null;
+  }
+
+  return { chatId, prompt: prompt.trim() };
+};
+
+const handleControllerError = (error, res) => {
+  if (error instanceof InsufficientCreditsError) {
+    return res.status(402).json({ success: false, message: error.message });
+  }
+
+  if (error instanceof ChatNotFoundError) {
+    return res.status(404).json({ success: false, message: error.message });
+  }
+
+  return res.status(502).json({
+    success: false,
+    message: "Unable to generate a response right now",
+  });
+};
+
+export const textMessageController = async (req, res) => {
+  try {
+    const input = await validateRequest(req, res, 1);
+    if (!input) return;
+
+    const userMessage = createUserMessage(input.prompt);
+    const reply = await messageDependencies.generateTextReply(input.prompt);
+
+    await commitGeneratedMessage({
+      userId: req.user._id,
+      chatId: input.chatId,
+      cost: 1,
+      userMessage,
+      reply,
+    });
+
+    return res.json({ success: true, reply });
+  } catch (error) {
+    return handleControllerError(error, res);
+  }
+};
+
+export const imageMessageController = async (req, res) => {
+  try {
+    const input = await validateRequest(req, res, 2);
+    if (!input) return;
+
+    const userMessage = createUserMessage(input.prompt);
+    const reply = await messageDependencies.generateImageReply(
+      input.prompt,
+      req.body.isPublished
+    );
+
+    await commitGeneratedMessage({
+      userId: req.user._id,
+      chatId: input.chatId,
+      cost: 2,
+      userMessage,
+      reply,
+    });
+
+    return res.json({ success: true, reply });
+  } catch (error) {
+    return handleControllerError(error, res);
+  }
+};

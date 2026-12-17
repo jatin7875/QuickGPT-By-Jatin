@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect } from "react";
 import Loading from "./Loading";
 import toast from "react-hot-toast";
 import { useAppContext } from "../context/AppContext";
@@ -9,7 +9,7 @@ const Credits = () => {
 
   const { token, axios } = useAppContext();
 
-  const fetchPlans = async () => {
+  const fetchPlans = useCallback(async () => {
     try {
       const { data } = await axios.get("/api/credit/plan", {
         headers: { Authorization: token },
@@ -27,7 +27,7 @@ const Credits = () => {
     } finally {
       setLoading(false); // ✅ correct place
     }
-  };
+  }, [axios, token]);
 
 const purchasePlan = async (planId) => {
     try {
@@ -46,7 +46,7 @@ const purchasePlan = async (planId) => {
 
   useEffect(() => {
     fetchPlans();
-  }, []);
+  }, [fetchPlans]);
 
   if (loading) return <Loading />;
 
